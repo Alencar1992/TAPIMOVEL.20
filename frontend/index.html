@@ -207,6 +207,7 @@
 
         /* Estilos para o Menu Agrupado */
         .menu-grupo {
+            flex-shrink: 0;
             margin-bottom: 10px;
             border: 1px solid var(--border);
             border-radius: 8px;
@@ -225,8 +226,10 @@
             border-radius: 0 !important;
         }
 
+        .submenu[hidden] { display: none; }
+
         .submenu {
-            display: none;
+            display: flex;
             background: #252525;
             flex-direction: column;
             padding: 5px 0;
@@ -249,7 +252,7 @@
     </style>
     <link rel="stylesheet" href="./professional.css?v=20260816.3">
     <link rel="stylesheet" href="./eliel.css?v=20260806.2">
-    <link rel="stylesheet" href="./configuracao.css?v=20261002.1">
+    <link rel="stylesheet" href="./configuracao.css?v=20261201.1">
     <link rel="stylesheet" href="./loading.css">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@900&amp;display=swap">
     <link rel="stylesheet" href="./pdv-interface.css?v=20261118.2">
@@ -404,12 +407,16 @@
         </div>
 
         <div class="menu-grupo">
-            <button class="btn-categoria" onclick="abrirRestrito('configuracao')">⚙️ Configuração</button>
+            <button type="button" class="btn-categoria" aria-expanded="false" aria-controls="sub-configuracao" onclick="toggleSubmenu('sub-configuracao')">⚙️ Configuração <span class="seta" aria-hidden="true">▼</span></button>
+            <div id="sub-configuracao" class="submenu" hidden>
+                <button type="button" onclick="abrirRestrito('senha')">🔐 Senha</button>
+                <button type="button" onclick="abrirRestrito('configuracao')">✏️ Editar cardápio</button>
+            </div>
         </div>
 
         <div class="menu-grupo">
-            <button class="btn-categoria" onclick="toggleSubmenu('sub-fechamentos')">💰 Fechamento <span class="seta">▼</span></button>
-            <div id="sub-fechamentos" class="submenu">
+            <button type="button" class="btn-categoria" aria-expanded="false" aria-controls="sub-fechamentos" onclick="toggleSubmenu('sub-fechamentos')">💰 Fechamento <span class="seta">▼</span></button>
+            <div id="sub-fechamentos" class="submenu" hidden>
                 <button onclick="abrirModalRelatorio(); fecharMenuLateral();">📊 Fechar o Dia</button>
                 <button onclick="abrirRestrito('fechamento-diario')">📅 Fechamento Diário</button>
                 <button onclick="abrirRestrito('liquidez')">💧 Liquidez Mensal</button>
@@ -417,8 +424,8 @@
         </div>
 
         <div class="menu-grupo">
-            <button class="btn-categoria" onclick="toggleSubmenu('sub-gestao')">🚀 Gestão O.P <span class="seta">▼</span></button>
-            <div id="sub-gestao" class="submenu">
+            <button type="button" class="btn-categoria" aria-expanded="false" aria-controls="sub-gestao" onclick="toggleSubmenu('sub-gestao')">🚀 Gestão O.P <span class="seta">▼</span></button>
+            <div id="sub-gestao" class="submenu" hidden>
                 <button onclick="abrirRestrito('dias')">💤 Dias não Trabalho</button>
                 <button onclick="abrirRestrito('combustivel')">⛽ Controle Combustível</button>
             </div>
@@ -722,17 +729,10 @@
         <p class="itens-instrucao">Use a chave ou pressione o item por 2 segundos. Toda pausa é removida automaticamente na virada do dia.</p>
     </div>
 
-    <div id="view-configuracao" class="app-view configuracao-view">
-        <button class="nav-voltar" onclick="sairConfiguracao()">Voltar para o Catálogo</button>
+    <div id="view-senha" class="app-view configuracao-view" aria-labelledby="configSenhaTitulo">
+        <button type="button" class="nav-voltar" onclick="voltarInicioAcesso()">Voltar para o Catálogo</button>
         <div class="config-cabecalho">
-            <div>
-                <h2>Configuração geral</h2>
-                <p>Crie, edite ou remova itens permanentes do cardápio.</p>
-            </div>
-            <div class="config-operador">
-                <span>Responsável desta sessão</span>
-                <strong id="configResponsavelAtual">—</strong>
-            </div>
+            <h2 id="configSenhaTitulo">Senha</h2>
         </div>
         <section class="config-seguranca pdv-admin-only" aria-labelledby="configPinAdminTitulo">
             <div>
@@ -763,6 +763,20 @@
                 </div>
             </form>
         </section>
+    </div>
+
+    <div id="view-configuracao" class="app-view configuracao-view">
+        <button class="nav-voltar" onclick="sairConfiguracao()">Voltar para o Catálogo</button>
+        <div class="config-cabecalho">
+            <div>
+                <h2>Editar cardápio</h2>
+                <p>Crie, edite ou remova itens permanentes do cardápio.</p>
+            </div>
+            <div class="config-operador">
+                <span>Responsável desta sessão</span>
+                <strong id="configResponsavelAtual">—</strong>
+            </div>
+        </div>
         <div class="config-barra">
             <input id="configBusca" class="barra-pesquisa" type="search" placeholder="Buscar no cardápio..." oninput="renderizarConfiguracao()">
             <button type="button" class="config-btn-novo" onclick="abrirEditorConfiguracao()">＋ Nova tapioca</button>
@@ -1210,6 +1224,7 @@
             if(acao === 'fechamento-diario') mudarTela('view-fechamento-diario');
             else if(acao === 'relatorio-eliel') abrirRelatorioEliel();
             else if(acao === 'itens') abrirTelaItens();
+            else if(acao === 'senha') mudarTela('view-senha');
             else if(acao === 'configuracao') solicitarAcessoConfiguracao();
             else if(acao === 'espelho') mudarTela('view-espelho');
             else if(acao === 'rankings') mudarTela('view-rankings');
@@ -1461,6 +1476,7 @@
             if (window.limparHistoricoFechamentos) window.limparHistoricoFechamentos();
             sessaoAcessoAtual = null;
             document.getElementById('notasBuildPdv').close();
+            limparCamposSenha();
             clearTimeout(syncAtivo);
             syncAtivo = null;
             pausarSync = true;
@@ -1664,12 +1680,7 @@
 
         function abrirMenuLateral() {
             if (sessaoAcessoAtual && document.getElementById('buildPdv').disabled) carregarBuildPdv(sessaoAcessoAtual);
-            document.querySelectorAll('.submenu').forEach(sub => {
-                sub.style.display = 'none';
-            });
-            document.querySelectorAll('.btn-categoria').forEach(btn => {
-                btn.classList.remove('aberto');
-            });
+            atualizarSubmenus(null);
             document.getElementById('sidebar').classList.add('open');
             document.getElementById('sidebarOverlay').style.display = 'block';
         }
@@ -1912,6 +1923,9 @@
             ) {
                 mostrarAlerta('O perfil Produção não possui acesso a esta área.');
                 return;
+            }
+            if (idTela === 'view-senha' || document.getElementById('view-senha').classList.contains('active')) {
+                limparCamposSenha();
             }
             document.querySelectorAll('.app-view').forEach(v => v.classList.remove('active'));
             document.getElementById(idTela).classList.add('active');
@@ -3587,23 +3601,23 @@
             }
         }
 
+        function atualizarSubmenus(idAberto) {
+            document.querySelectorAll('#sidebar .submenu').forEach(function(submenu) {
+                const aberto = submenu.id === idAberto;
+                const botao = submenu.previousElementSibling;
+                submenu.hidden = !aberto;
+                botao.classList.toggle('aberto', aberto);
+                botao.setAttribute('aria-expanded', String(aberto));
+            });
+        }
+
         function toggleSubmenu(id) {
             const submenu = document.getElementById(id);
-            const btn = submenu.previousElementSibling;
-
-             document.querySelectorAll('.submenu').forEach(s => { if(s.id !== id) s.style.display = 'none'; });
-
-            if (submenu.style.display === "flex") {
-                submenu.style.display = "none";
-                btn.classList.remove('aberto');
-            } else {
-                submenu.style.display = "flex";
-                btn.classList.add('aberto');
-            }
+            atualizarSubmenus(submenu.hidden ? id : null);
         }
     </script>
     <script src="./eliel.js?v=20261118.2"></script>
-    <script src="./configuracao.js?v=20261118.2"></script>
+    <script src="./configuracao.js?v=20261201.1"></script>
    <div id="avisoPagamento" onclick="this.style.display='none'" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); z-index: 10000; justify-content: center; align-items: center; backdrop-filter: blur(2px);">
     <div style="background: var(--success); color: white; padding: 30px; border-radius: 15px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); position: relative; overflow: hidden;">
 

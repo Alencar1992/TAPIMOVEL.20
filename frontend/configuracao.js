@@ -92,10 +92,14 @@
       );
   };
 
+  window.limparCamposSenha = function () {
+    document.getElementById("configFormPinAdmin").reset();
+    document.getElementById("configFormPinProducao").reset();
+    document.getElementById("configPinAdminStatus").textContent = "";
+  };
+
   window.sairConfiguracao = function () {
     responsavelAtual = "";
-    document.getElementById("configFormPinAdmin").reset();
-    document.getElementById("configPinAdminStatus").textContent = "";
     document.getElementById("configResponsavelAtual").textContent = "—";
     document.getElementById("configResponsavel").value = "";
     voltarInicioAcesso();
