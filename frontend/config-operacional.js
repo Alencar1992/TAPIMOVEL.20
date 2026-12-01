@@ -134,9 +134,9 @@
   }
 
   function montar() {
-    const operacional = document.getElementById("view-operacional");
     const cardapio = document.getElementById("view-configuracao");
-    if (!operacional || !cardapio) return;
+    if (!cardapio) return;
+    const operacional = document.getElementById("view-operacional") || cardapio;
     const estilo = document.createElement("style");
     estilo.textContent = `
       .config-operacional-card { flex-shrink: 0; padding: clamp(12px, 2.2vw, 20px); border: 1px solid #ffffff1f; border-radius: 18px; background: #ffffff0a; }
