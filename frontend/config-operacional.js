@@ -1,22 +1,214 @@
 (function () {
   "use strict";
-  var DIAS = [["1","Segunda-feira"],["2","Terça-feira"],["3","Quarta-feira"],["4","Quinta-feira"],["5","Sexta-feira"],["6","Sábado"],["7","Domingo"]];
-  function escapar(v){return String(v==null?"":v).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c];});}
-  function linhas(v){return String(v||"").split(/\n+/).map(function(x){return x.trim();}).filter(Boolean);}
-  function criarEstrutura(){
-    if(document.getElementById("configOperacionalCard"))return;
-    var view=document.getElementById("view-configuracao"); if(!view)return;
-    var card=document.createElement("section"); card.id="configOperacionalCard"; card.className="config-operacional-card";
-    card.innerHTML=`<style>.config-operacional-card{margin:24px 0;padding:20px;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:rgba(255,255,255,.04)}.config-operacional-card .sub{opacity:.75}.op-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.op-box{padding:14px;border:1px solid rgba(255,255,255,.1);border-radius:14px}.op-box label{display:block;font-size:.84rem;margin:7px 0 4px}.op-box input,.op-box textarea{width:100%;box-sizing:border-box;padding:9px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.2);color:inherit}.op-day-head{display:flex;justify-content:space-between;align-items:center}.op-hours{display:grid;grid-template-columns:1fr 1fr;gap:8px}.op-table{width:100%;border-collapse:collapse}.op-table td,.op-table th{padding:7px;border-bottom:1px solid rgba(255,255,255,.08)}.op-table input{width:100%;box-sizing:border-box}.op-actions{display:flex;justify-content:flex-end;margin-top:18px}.op-actions button,.op-add{padding:11px 16px;border:0;border-radius:10px;font-weight:700;cursor:pointer}.op-save{background:#36c96b;color:#08210f}.op-add{background:rgba(255,255,255,.12);color:inherit}</style><h2>⚙️ Configuração operacional</h2><p class="sub">Rotas, horários, Monte Sua e adicionais são validados pela mesma configuração no cliente e no servidor.</p><div id="opHorarios" class="op-grid"></div><div class="op-grid" style="margin-top:14px"><div class="op-box"><h3>Adicionais</h3><label>Valor por adicional (R$)</label><input id="opValorAdicional" type="number" min="0" step="0.01"><label>Salgados — um por linha</label><textarea id="opAdicionaisSalgado" rows="7"></textarea><label>Doces — um por linha</label><textarea id="opAdicionaisDoce" rows="7"></textarea></div><div class="op-box"><h3>Monte Sua</h3><div style="overflow:auto"><table class="op-table"><thead><tr><th>Base</th><th>Queijo</th><th>Preço</th><th></th></tr></thead><tbody id="opMonteLinhas"></tbody></table></div><button type="button" id="opAddCombinacao" class="op-add" style="margin-top:10px">+ Adicionar combinação</button></div></div><div class="op-actions"><button type="button" id="opSalvar" class="op-save">Salvar configuração operacional</button></div>`;
-    (view.querySelector(".config-page,.container,main")||view).appendChild(card);
-    document.getElementById("opAddCombinacao").addEventListener("click",function(){adicionarLinhaMonte("","","");});
-    document.getElementById("opSalvar").addEventListener("click",salvar);
+
+  const dias = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"];
+  const camposPorSecao = {
+    agenda: ["horarios", "rotas"],
+    cardapio: ["monteSua", "adicionais"]
+  };
+  let salvando = false;
+
+  function escapar(valor) {
+    return String(valor ?? "").replace(/[&<>"']/g, caractere => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
+    })[caractere]);
   }
-  function adicionarLinhaMonte(base,queijo,preco){var corpo=document.getElementById("opMonteLinhas");if(!corpo)return;var tr=document.createElement("tr");tr.innerHTML=`<td><input class="op-base" value="${escapar(base)}"></td><td><input class="op-queijo" value="${escapar(queijo)}"></td><td><input class="op-preco" type="number" min="0.01" step="0.01" value="${escapar(preco)}"></td><td><button type="button" class="op-remove">×</button></td>`;tr.querySelector(".op-remove").addEventListener("click",function(){tr.remove();});corpo.appendChild(tr);}
-  function renderizar(config){var card=document.getElementById("configOperacionalCard");if(card)card.hidden=false;var horarios=document.getElementById("opHorarios");horarios.innerHTML=DIAS.map(function(d){var r=config.horarios[d[0]]||{ativo:false,inicio:"18:00",fim:"22:00"};var rotas=(config.rotas[d[0]]||[]).join("\n");return `<div class="op-box" data-dia="${d[0]}"><div class="op-day-head"><strong>${d[1]}</strong><label><input class="op-ativo" type="checkbox" ${r.ativo?"checked":""}> Ativo</label></div><div class="op-hours"><div><label>Início</label><input class="op-inicio" type="time" value="${escapar(r.inicio)}"></div><div><label>Fim</label><input class="op-fim" type="time" value="${escapar(r.fim)}"></div></div><label>Rotas — uma por linha</label><textarea class="op-rotas" rows="5">${escapar(rotas)}</textarea></div>`;}).join("");document.getElementById("opValorAdicional").value=Number(config.adicionais.valor||0).toFixed(2);document.getElementById("opAdicionaisSalgado").value=(config.adicionais.salgado||[]).join("\n");document.getElementById("opAdicionaisDoce").value=(config.adicionais.doce||[]).join("\n");var corpo=document.getElementById("opMonteLinhas");corpo.innerHTML="";Object.keys(config.monteSua.combinacoes||{}).forEach(function(base){Object.keys(config.monteSua.combinacoes[base]||{}).forEach(function(q){adicionarLinhaMonte(base,q,config.monteSua.combinacoes[base][q]);});});}
-  function coletar(){var c={versao:1,horarios:{},rotas:{},monteSua:{combinacoes:{}},adicionais:{}};document.querySelectorAll("#opHorarios [data-dia]").forEach(function(box){var d=box.dataset.dia;c.horarios[d]={ativo:box.querySelector(".op-ativo").checked,inicio:box.querySelector(".op-inicio").value,fim:box.querySelector(".op-fim").value};c.rotas[d]=linhas(box.querySelector(".op-rotas").value);});c.adicionais.valor=Number(document.getElementById("opValorAdicional").value||0);c.adicionais.salgado=linhas(document.getElementById("opAdicionaisSalgado").value);c.adicionais.doce=linhas(document.getElementById("opAdicionaisDoce").value);document.querySelectorAll("#opMonteLinhas tr").forEach(function(tr){var b=tr.querySelector(".op-base").value.trim(),q=tr.querySelector(".op-queijo").value.trim(),p=Number(tr.querySelector(".op-preco").value);if(!b||!q||!p)return;c.monteSua.combinacoes[b]=c.monteSua.combinacoes[b]||{};c.monteSua.combinacoes[b][q]=p;});return c;}
-  function carregar(){criarEstrutura();google.script.run.withSuccessHandler(function(r){try{renderizar(JSON.parse(r||"{}"));}catch(e){var card=document.getElementById("configOperacionalCard");if(card)card.hidden=true;console.error("Não foi possível interpretar a configuração operacional:",e);}}).withFailureHandler(function(e){var card=document.getElementById("configOperacionalCard");if(card)card.hidden=true;console.info("Configuração operacional aguardando promoção do backend:",e&&e.message?e.message:e);}).obterConfiguracaoOperacional();}
-  function salvar(){var b=document.getElementById("opSalvar");b.disabled=true;b.textContent="Salvando...";var s=window.TapimovelAuth&&window.TapimovelAuth.getSession?window.TapimovelAuth.getSession():null;google.script.run.withSuccessHandler(function(r){b.disabled=false;b.textContent="Salvar configuração operacional";renderizar(JSON.parse(r||"{}"));if(window.mostrarToast)mostrarToast("Configuração operacional atualizada.");}).withFailureHandler(function(e){b.disabled=false;b.textContent="Salvar configuração operacional";if(window.mostrarAlerta)mostrarAlerta("Não foi possível salvar.<br><small>"+escapar(e.message)+"</small>");}).salvarConfiguracaoOperacional(JSON.stringify(coletar()),s&&s.nome||"Administrador");}
-  window.TapimovelConfigOperacional={carregar:carregar};
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",carregar);else carregar();
+
+  function linhas(valor) {
+    return valor.split(/\n+/).map(linha => linha.trim()).filter(Boolean);
+  }
+
+  function interpretarConfiguracao(resposta) {
+    const config = typeof resposta === "string" ? JSON.parse(resposta) : resposta;
+    if (!config?.horarios || !config.rotas || !config.monteSua?.combinacoes || !config.adicionais) {
+      throw new Error("Resposta incompleta da configuração.");
+    }
+    return config;
+  }
+
+  function renderizarAgenda(formulario, config) {
+    formulario.querySelector("#opHorarios").innerHTML = dias.map((dia, indice) => {
+      const chave = String(indice + 1);
+      const horario = config.horarios[chave] || { ativo: false, inicio: "18:00", fim: "22:00" };
+      const rotas = (config.rotas[chave] || []).join("\n");
+      return `<div class="op-box" data-dia="${chave}">
+        <div class="op-day-head"><strong>${dia}</strong><label><input class="op-ativo" type="checkbox" ${horario.ativo ? "checked" : ""}> Ativo</label></div>
+        <div class="op-hours">
+          <label>Início<input class="op-inicio" type="time" value="${escapar(horario.inicio)}" required></label>
+          <label>Fim<input class="op-fim" type="time" value="${escapar(horario.fim)}" required></label>
+        </div>
+        <label>Rotas, uma por linha<textarea class="op-rotas" rows="5">${escapar(rotas)}</textarea></label>
+      </div>`;
+    }).join("");
+  }
+
+  function adicionarCombinacao(formulario, base = "", queijo = "", preco = "") {
+    const linha = document.createElement("tr");
+    linha.innerHTML = `<td><input class="op-base" aria-label="Base" value="${escapar(base)}"></td>
+      <td><input class="op-queijo" aria-label="Queijo" value="${escapar(queijo)}"></td>
+      <td><input class="op-preco" aria-label="Preço" type="number" min="0.01" step="0.01" value="${escapar(preco)}"></td>
+      <td><button type="button" class="op-remove" aria-label="Remover combinação">×</button></td>`;
+    linha.querySelector("button").addEventListener("click", () => linha.remove());
+    formulario.querySelector("#opMonteLinhas").appendChild(linha);
+  }
+
+  function renderizarCardapio(formulario, config) {
+    formulario.querySelector("#opValorAdicional").value = Number(config.adicionais.valor || 0).toFixed(2);
+    formulario.querySelector("#opAdicionaisSalgado").value = (config.adicionais.salgado || []).join("\n");
+    formulario.querySelector("#opAdicionaisDoce").value = (config.adicionais.doce || []).join("\n");
+    formulario.querySelector("#opMonteLinhas").replaceChildren();
+    for (const [base, queijos] of Object.entries(config.monteSua.combinacoes)) {
+      for (const [queijo, preco] of Object.entries(queijos)) adicionarCombinacao(formulario, base, queijo, preco);
+    }
+  }
+
+  function coletarAgenda(formulario) {
+    const horarios = {};
+    const rotas = {};
+    formulario.querySelectorAll("[data-dia]").forEach(box => {
+      const { dia } = box.dataset;
+      horarios[dia] = {
+        ativo: box.querySelector(".op-ativo").checked,
+        inicio: box.querySelector(".op-inicio").value,
+        fim: box.querySelector(".op-fim").value
+      };
+      rotas[dia] = linhas(box.querySelector(".op-rotas").value);
+    });
+    return { horarios, rotas };
+  }
+
+  function coletarCardapio(formulario) {
+    const combinacoes = Object.create(null);
+    formulario.querySelectorAll("#opMonteLinhas tr").forEach(linha => {
+      const base = linha.querySelector(".op-base").value.trim();
+      const queijo = linha.querySelector(".op-queijo").value.trim();
+      const preco = Number(linha.querySelector(".op-preco").value);
+      if (base && queijo && preco) {
+        if (!combinacoes[base]) combinacoes[base] = Object.create(null);
+        combinacoes[base][queijo] = preco;
+      }
+    });
+    return {
+      monteSua: { combinacoes },
+      adicionais: {
+        valor: Number(formulario.querySelector("#opValorAdicional").value),
+        salgado: linhas(formulario.querySelector("#opAdicionaisSalgado").value),
+        doce: linhas(formulario.querySelector("#opAdicionaisDoce").value)
+      }
+    };
+  }
+
+  function salvarSecao(evento, secao, coletar, renderizar) {
+    evento.preventDefault();
+    if (salvando) return;
+    const formulario = evento.currentTarget;
+    const campos = formulario.querySelector("fieldset");
+    const status = formulario.querySelector("[role=status]");
+    const alteracoes = coletar(formulario);
+    salvando = true;
+    campos.disabled = true;
+    const botoesSalvar = document.querySelectorAll(".config-operacional-card button[type=submit]");
+    botoesSalvar.forEach(botao => { botao.disabled = true; });
+    status.textContent = "Salvando…";
+
+    function concluir(mensagem) {
+      campos.disabled = false;
+      botoesSalvar.forEach(botao => { botao.disabled = false; });
+      salvando = false;
+      status.textContent = mensagem;
+    }
+
+    function falha(erro) {
+      concluir("Não foi possível salvar. " + erro.message);
+    }
+
+    google.script.run.withSuccessHandler(resposta => {
+      const config = interpretarConfiguracao(resposta);
+      for (const chave of camposPorSecao[secao]) config[chave] = alteracoes[chave];
+      const sessao = window.TapimovelAuth?.getSession();
+      google.script.run.withSuccessHandler(salva => {
+        renderizar(formulario, interpretarConfiguracao(salva));
+        concluir("Alterações salvas.");
+      }).withFailureHandler(falha).salvarConfiguracaoOperacional(JSON.stringify(config), sessao?.nome || "Administrador");
+    }).withFailureHandler(falha).obterConfiguracaoOperacional();
+  }
+
+  function montar() {
+    const operacional = document.getElementById("view-operacional");
+    const cardapio = document.getElementById("view-configuracao");
+    if (!operacional || !cardapio) return;
+    const estilo = document.createElement("style");
+    estilo.textContent = `
+      .config-operacional-card { flex-shrink: 0; padding: clamp(12px, 2.2vw, 20px); border: 1px solid #ffffff1f; border-radius: 18px; background: #ffffff0a; }
+      .config-operacional-card fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+      .op-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+      .op-box { min-width: 0; padding: 14px; border: 1px solid #ffffff1a; border-radius: 14px; }
+      .op-box label { display: block; font-size: .84rem; margin: 7px 0 4px; }
+      .op-box input:not([type=checkbox]), .op-box textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; padding: 9px; border: 1px solid #ffffff2e; border-radius: 9px; background: #0003; color: inherit; }
+      .op-day-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .op-hours { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .op-table { width: 100%; border-collapse: collapse; }
+      .op-table td, .op-table th { padding: 7px; border-bottom: 1px solid #ffffff1a; }
+      .op-actions { display: flex; justify-content: flex-end; margin-top: 18px; }
+      .op-actions button, .op-add { padding: 11px 16px; border: 0; border-radius: 10px; font-weight: 700; cursor: pointer; }
+      .op-save { background: #36c96b; color: #08210f; }
+      .op-add { margin-top: 10px; background: #ffffff1f; color: inherit; }
+      .config-operacional-card [role=status]:empty { display: none; }
+    `;
+    document.head.appendChild(estilo);
+    operacional.insertAdjacentHTML("beforeend", `
+      <form id="configAgendaForm" class="config-operacional-card">
+        <h3>Horários e rotas</h3>
+        <fieldset hidden>
+          <div id="opHorarios" class="op-grid"></div>
+          <div class="op-actions"><button type="submit" class="op-save">Salvar horários e rotas</button></div>
+        </fieldset>
+        <p role="status">Carregando horários e rotas…</p>
+      </form>`);
+    cardapio.insertAdjacentHTML("beforeend", `
+      <form id="configOpCardapioForm" class="config-operacional-card">
+        <h3>Monte Sua e adicionais</h3>
+        <fieldset hidden>
+          <div class="op-grid">
+            <div class="op-box">
+              <h4>Adicionais</h4>
+              <label>Valor por adicional (R$)<input id="opValorAdicional" type="number" min="0" step="0.01"></label>
+              <label>Salgados, um por linha<textarea id="opAdicionaisSalgado" rows="7"></textarea></label>
+              <label>Doces, um por linha<textarea id="opAdicionaisDoce" rows="7"></textarea></label>
+            </div>
+            <div class="op-box">
+              <h4>Monte Sua</h4>
+              <div style="overflow: auto">
+                <table class="op-table"><thead><tr><th>Base</th><th>Queijo</th><th>Preço</th><th></th></tr></thead><tbody id="opMonteLinhas"></tbody></table>
+              </div>
+              <button type="button" id="opAddCombinacao" class="op-add">+ Adicionar combinação</button>
+            </div>
+          </div>
+          <div class="op-actions"><button type="submit" class="op-save">Salvar Monte Sua e adicionais</button></div>
+        </fieldset>
+        <p role="status">Carregando Monte Sua e adicionais…</p>
+      </form>`);
+    const agenda = document.getElementById("configAgendaForm");
+    const menu = document.getElementById("configOpCardapioForm");
+    agenda.addEventListener("submit", evento => salvarSecao(evento, "agenda", coletarAgenda, renderizarAgenda));
+    menu.addEventListener("submit", evento => salvarSecao(evento, "cardapio", coletarCardapio, renderizarCardapio));
+    menu.querySelector("#opAddCombinacao").addEventListener("click", () => adicionarCombinacao(menu));
+
+    google.script.run.withSuccessHandler(resposta => {
+      const config = interpretarConfiguracao(resposta);
+      renderizarAgenda(agenda, config);
+      renderizarCardapio(menu, config);
+      for (const formulario of [agenda, menu]) {
+        formulario.querySelector("fieldset").hidden = false;
+        formulario.querySelector("[role=status]").textContent = "";
+      }
+    }).withFailureHandler(erro => {
+      for (const formulario of [agenda, menu]) {
+        formulario.querySelector("[role=status]").textContent = "Não foi possível carregar a configuração. " + erro.message;
+      }
+    }).obterConfiguracaoOperacional();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", montar);
+  else montar();
 })();
