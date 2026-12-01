@@ -294,8 +294,8 @@ test("perfil Produção usa transições seguras e assets sem cache legado", () 
   const css = fs.readFileSync(path.join(root, "frontend/configuracao.css"), "utf8");
 
   assert.match(index, /api-client\.js\?v=20261118\.2/);
-  assert.match(index, /configuracao\.css\?v=20261002\.1/);
-  assert.match(index, /configuracao\.js\?v=20261118\.2/);
+  assert.match(index, /configuracao\.css\?v=20261201\.1/);
+  assert.match(index, /configuracao\.js\?v=20261201\.1/);
   assert.match(css, /\.config-seguranca\[hidden\][\s\S]{0,160}display:\s*none\s*!important/);
   assert.match(index, /\.btn-top\[hidden\][\s\S]{0,160}display:\s*none\s*!important/);
   assert.match(index, /\.atualizarEstadoProducao\(JSON\.stringify\(p\)\)/);
