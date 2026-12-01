@@ -322,7 +322,7 @@
   function carregarModuloConfiguracaoOperacional() {
     if (document.querySelector('script[data-tapimovel-config-operacional]')) return;
     var script = document.createElement('script');
-    script.src = './config-operacional.js?v=20260825.1';
+    script.src = './config-operacional.js?v=20261201.2';
     script.dataset.tapimovelConfigOperacional = '1';
     document.head.appendChild(script);
   }
