@@ -268,6 +268,7 @@ function registrarPedidoPdv(pedidoJSON) {
     });
 
     pedido.numero = (numerosHoje.length ? Math.max.apply(null, numerosHoje) : 0) + 1;
+    pedido.idOperacional = Utilities.getUuid();
     pedido.timestampCriacao = Date.now();
     pedido.hora = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HH:mm");
     ativos.push(pedido);
@@ -465,6 +466,7 @@ function registrarPedidoOnline(pedidoJSON) {
     props.setProperty("pedidos_online_contador", JSON.stringify({ dia: hoje, valor: pedido.numeroOnline }));
     pedido.codigoOnline = "ON" + String(pedido.numeroOnline).padStart(3, "0");
     pedido.statusOnline = "Aguardando";
+    pedido.idOperacional = Utilities.getUuid();
     pedido.timestampCriacao = Date.now();
     pedido.hora = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "HH:mm");
     pendentes.push(pedido);
@@ -508,6 +510,7 @@ function aceitarPedidoOnline(codigoOnline) {
     }).map(function(item) { return Number(item.numero) || 0; });
 
     pedido.numero = (numerosHoje.length ? Math.max.apply(null, numerosHoje) : 0) + 1;
+    pedido.idOperacional = pedido.idOperacional || Utilities.getUuid();
     pedido.statusOnline = "Aceito";
     pedido.aceitoEm = Date.now();
     pedido.produzido = false;

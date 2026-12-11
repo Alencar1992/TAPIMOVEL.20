@@ -52,7 +52,7 @@ function chavePedidoVendaHoje_(pedido) {
   const numero = Number(pedido && pedido.numero) || 0;
   const identificador = pedido && (
     pedido.idOperacional ||
-    pedido.codigoOnline ||
+    (pedido.codigoOnline && pedido.timestampCriacao && pedido.codigoOnline + ":" + pedido.timestampCriacao) ||
     pedido.idRequisicao ||
     pedido.timestampCriacao
   );
@@ -165,18 +165,19 @@ function garantirEstruturaVendasHojeCompleta_(ss) {
   return aba;
 }
 
-function vendaHojeContemChave_(aba, chavePedido) {
+function vendaHojeContemChave_(aba, chavePedido, dataReferencia) {
   if (!aba || aba.getLastRow() < 2) return false;
   const dados = aba.getRange(2, 1, aba.getLastRow() - 1, Math.max(10, aba.getLastColumn())).getValues();
   return dados.some(function(linha) {
-    return String(linha[1] || "") === String(chavePedido || "");
+    return String(linha[1] || "") === String(chavePedido || "") &&
+      (!dataReferencia || linhaVendaDoDia_(linha, dataReferencia));
   });
 }
 
 function escreverPedidoEmVendasHojeSemLock_(pedidoSeguro) {
   const ss = obterSpreadsheetAplicacao_();
   const aba = garantirEstruturaVendasHojeCompleta_(ss);
-  if (vendaHojeContemChave_(aba, pedidoSeguro.chavePedido)) return false;
+  if (vendaHojeContemChave_(aba, pedidoSeguro.chavePedido, String(pedidoSeguro.dataExibicao).substring(0, 10))) return false;
 
   const pagamentosJson = pedidoSeguro.pagamentosMistos.length
     ? JSON.stringify(pedidoSeguro.pagamentosMistos)
@@ -202,8 +203,9 @@ function escreverPedidoEmVendasHojeSemLock_(pedidoSeguro) {
   return true;
 }
 
-function registrarVendaHojePedidoSemLock_(pedido) {
+function registrarVendaHojePedidoSemLock_(pedido, chaveJaRegistrada) {
   const seguro = sanitizarPedidoLivro_(pedido);
+  if (chaveJaRegistrada) seguro.chavePedido = chaveJaRegistrada;
   if (!seguro.numero || !seguro.itens.length || seguro.total <= 0) {
     throw erroApi_("INVALID_ORDER", "Venda inválida para registro diário.");
   }
@@ -297,7 +299,7 @@ function reconciliarVendasHojeComLivroSemLock_(dataReferencia) {
 
   let inseridas = 0;
   pagamentosAtivos.forEach(function(linha, chave) {
-    if (vendaHojeContemChave_(abaVendas, chave)) return;
+    if (vendaHojeContemChave_(abaVendas, chave, dataReferencia)) return;
     try {
       const payload = JSON.parse(String(linha[5] || "{}"));
       if (escreverPedidoEmVendasHojeSemLock_(payload)) inseridas++;
@@ -318,15 +320,14 @@ function reconciliarVendasHojeComLivro() {
   }
 }
 
-function removerPedidoVendasHojeSemLock_(pedido) {
+function removerPedidoVendasHojeSemLock_(chave, dataReferencia) {
   const ss = obterSpreadsheetAplicacao_();
   const aba = ss.getSheetByName("Vendas_hoje");
   if (!aba || aba.getLastRow() < 2) return 0;
-  const chave = chavePedidoVendaHoje_(pedido);
   const dados = aba.getDataRange().getValues();
   let removidas = 0;
   for (let i = dados.length - 1; i >= 1; i--) {
-    if (String(dados[i][1] || "") === chave) {
+    if (String(dados[i][1] || "") === chave && (!dataReferencia || linhaVendaDoDia_(dados[i], dataReferencia))) {
       aba.deleteRow(i + 1);
       removidas++;
     }
@@ -339,7 +340,10 @@ function estornarVendaHojePedido_(pedido) {
   try {
     lock.waitLock(10000);
     const seguro = sanitizarPedidoLivro_(pedido);
-    removerPedidoVendasHojeSemLock_(seguro);
+    const pagamento = pagamentoRegistradoProducao_(pedido);
+    if (pagamento) seguro.chavePedido = pagamento.chavePedido;
+    const dataVenda = pagamento && String(pagamento.dataExibicao).substring(0, 10);
+    removerPedidoVendasHojeSemLock_(seguro.chavePedido, dataVenda);
     registrarEventoLivroSemLock_(
       "ESTORNO",
       seguro.chavePedido,

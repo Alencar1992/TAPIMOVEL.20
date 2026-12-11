@@ -1109,7 +1109,7 @@ test("PDV rejeita adicional incompatível e preço adulterado", () => {
 });
 
 test("pedido online aguarda aceite e entra uma única vez na Produção e no Caixa", () => {
-  const { context } = createContext();
+  const { context, setCurrentDay } = createContext();
   context.catalogoConfigurado_ = () => catalog();
   context.lancarPedidoPlanilha = () => "OK";
 
@@ -1129,6 +1129,8 @@ test("pedido online aguarda aceite e entra uma única vez na Produção e no Cai
   const aceito = context.aceitarPedidoOnline(resposta.numero);
   assert.equal(aceito.numero, 1);
   assert.equal(aceito.statusOnline, "Aceito");
+  assert.match(aceito.idOperacional, /^[0-9a-f-]{36}$/);
+  assert.equal(aceito.idOperacional, resposta.pedido.idOperacional);
   assert.equal(context.listarPedidosOnlinePendentes().length, 0);
   assert.equal(context.carregarFilaPdvAtivos_().length, 1);
   assert.throws(() => context.aceitarPedidoOnline(resposta.numero), /já foi aceito ou recusado/);
@@ -1137,6 +1139,10 @@ test("pedido online aguarda aceite e entra uma única vez na Produção e no Cai
     nomeCliente: "Outro Cliente", telefoneCliente: "11888888888"
   })));
   assert.equal(segundo.numero, "ON002");
+  setCurrentDay("2026-07-29");
+  const outroDia = context.registrarPedidoOnline(JSON.stringify(onlineOrder({ nomeCliente: "Terceiro Cliente" })));
+  assert.equal(outroDia.numero, resposta.numero);
+  assert.notEqual(outroDia.pedido.idOperacional, aceito.idOperacional);
 });
 
 test("recusa online exige motivo e preserva WhatsApp para a mensagem ao cliente", () => {
@@ -1341,4 +1347,44 @@ test("Liquidez mensal edita bases, percentuais e custos mantendo as origens da p
   assert.equal(ler().qtdTapiocas, 40);
   assert.equal(ler().custos.combustivelCarro, 160);
   assert.equal(ler().custos.salarioMotorista, 75);
+});
+
+test("pedido online antigo ignora pagamento com mesmo código em outro expediente", () => {
+  const { context, spreadsheet } = createContext();
+  const pedido = {
+    numero: 1, codigoOnline: "ON001", origem: "Online", timestampCriacao: Date.now() - 2000,
+    produzido: true, total: 28, itens: [{ nome: "Bauru", tipo: "tapioca", quantidade: 2, preco: 14 }]
+  };
+  const recebido = JSON.stringify({ ...pedido, formaPagamento: "PIX" });
+  const livro = context.obterLivroTransacoes_();
+  livro.appendRow(["antigo", "16/07/2026", "16/07/2026", "PAGAMENTO", "#1@ON001", JSON.stringify({
+    chavePedido: "#1@ON001", timestamp: pedido.timestampCriacao - 86400000, dataExibicao: "16/07/2026", formaPagamento: "Dinheiro"
+  })]);
+  context.substituirFilaPdvAtivos_([pedido]);
+  assert.equal(context.consultarPagamentoProducao(recebido).estado, "pendente");
+  assert.equal(context.cancelarPedidoProducao(1, recebido).status, "Cancelado");
+  context.substituirFilaPdvAtivos_([pedido]);
+  assert.equal(context.finalizarPagamentoProducao(recebido).formaPagamento, "PIX");
+  assert.ok(livro.get(3, 5).startsWith("#1@ON001:"));
+  assert.equal(spreadsheet.getSheetByName("Vendas_hoje").getLastRow(), 2);
+});
+
+test("pedido legado retoma a baixa comprovadamente iniciada no mesmo expediente", () => {
+  const { context, spreadsheet } = createContext();
+  const pedido = {
+    numero: 1, codigoOnline: "ON001", origem: "Online", timestampCriacao: Date.now() - 2000,
+    produzido: true, total: 28, itens: [{ nome: "Bauru", tipo: "tapioca", quantidade: 2, preco: 14 }]
+  };
+  const recebido = JSON.stringify({ ...pedido, formaPagamento: "PIX" });
+  const livro = context.obterLivroTransacoes_();
+  livro.appendRow(["parcial", "28/07/2026", "28/07/2026", "PAGAMENTO", "#1@ON001", JSON.stringify({
+    chavePedido: "#1@ON001", timestamp: pedido.timestampCriacao + 100, dataExibicao: "28/07/2026", formaPagamento: "Dinheiro"
+  })]);
+  context.substituirFilaPdvAtivos_([pedido]);
+  assert.equal(context.consultarPagamentoProducao(recebido).estado, "retomar");
+  assert.throws(() => context.cancelarPedidoProducao(1, recebido), { code: "INVALID_TRANSITION" });
+  assert.equal(context.finalizarPagamentoProducao(recebido).formaPagamento, "Dinheiro");
+  assert.equal(livro.getLastRow(), 2);
+  assert.equal(spreadsheet.getSheetByName("Vendas_hoje").get(2, 2), "#1@ON001");
+  assert.equal(context.consultarPagamentoProducao(recebido).estado, "confirmado");
 });

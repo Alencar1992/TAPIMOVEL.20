@@ -1,3 +1,4 @@
+const { randomUUID } = require("node:crypto");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -118,7 +119,7 @@ function criarAmbiente() {
       getActiveSpreadsheet: () => spreadsheet,
       flush() { if (naConfirmacao) naConfirmacao(); },
     },
-    Utilities: {
+    Utilities: { getUuid: randomUUID,
       formatDate(_data, _fuso, formato) { return formato === "HH:mm" ? "15:30" : "2026-11-17"; },
     },
     Session: { getScriptTimeZone: () => "America/Sao_Paulo" },

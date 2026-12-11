@@ -1,3 +1,4 @@
+const { randomUUID } = require("node:crypto");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -29,7 +30,7 @@ function criarAmbiente(options = {}) {
 
   const context = {
     LockService: { getScriptLock: () => lock },
-    Utilities: {
+    Utilities: { getUuid: randomUUID,
       formatDate(_data, _fuso, formato) {
         return formato === "yyyy-MM-dd" ? "2026-09-29" : "16:00";
       }
@@ -97,6 +98,8 @@ test("repetir a mesma requisição do PDV devolve o pedido existente sem duplica
   const repetida = env.api.registrarPedidoPdv(pedido("pdv-20260929-abcdefghijkl"));
 
   assert.equal(primeira.numero, repetida.numero);
+  assert.ok(primeira.idOperacional);
+  assert.equal(primeira.idOperacional, repetida.idOperacional);
   assert.equal(env.ativos().length, 1);
   assert.equal(env.gravacoesPlanilha(), 1);
 });
@@ -111,6 +114,7 @@ test("edição normaliza fora do lock e mantém o mesmo número do pedido", () =
   }));
 
   assert.equal(atualizado.numero, criado.numero);
+  assert.equal(atualizado.idOperacional, criado.idOperacional);
   assert.equal(env.ativos().length, 1);
 });
 
