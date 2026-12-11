@@ -2824,7 +2824,7 @@
         function chaveVendaHoje(venda) {
             if (!venda) return '';
             if (venda.idHistorico) return String(venda.idHistorico).replace(/^#/, '');
-            const identificador = venda.idOperacional || venda.codigoOnline || venda.idRequisicao || venda.timestampCriacao || venda.timestamp || 'legacy';
+            const identificador = venda.idOperacional || (venda.codigoOnline && venda.timestampCriacao && venda.codigoOnline + ":" + venda.timestampCriacao) || venda.idRequisicao || venda.timestampCriacao || venda.timestamp || 'legacy';
             return String(Number(venda.numero) || 0) + '@' + String(identificador);
         }
 

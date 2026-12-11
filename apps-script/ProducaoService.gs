@@ -22,13 +22,7 @@ function buscarIndicePedidoProducao_(pedidos, numero) {
 }
 
 function idPedidoPlanilhaProducao_(pedido) {
-  const numero = numeroPedidoProducao_(pedido && pedido.numero);
-  const identificadorEstavel = pedido && (
-    pedido.idOperacional ||
-    pedido.codigoOnline ||
-    pedido.timestampCriacao
-  );
-  return "#" + numero + "@" + String(identificadorEstavel || "legacy");
+  return chavePedidoVendaHoje_(pedido);
 }
 
 function abaContemPedidoProducao_(aba, pedido) {
@@ -65,18 +59,32 @@ function pagamentoRegistradoProducao_(pedido) {
   const chave = chavePedidoVendaHoje_(pedido);
   const aba = planilha.getSheetByName(ABA_LIVRO_TRANSACOES_);
   if (!aba || aba.getLastRow() < 2) return null;
-  const eventos = aba.getRange(2, 4, aba.getLastRow() - 1, 3).getValues();
+  const criadoEm = Number(pedido.timestampCriacao);
+  const chaveLegada = !pedido.idOperacional && pedido.codigoOnline && criadoEm > 0
+    ? "#" + Number(pedido.numero) + "@" + pedido.codigoOnline
+    : "";
+  const diaLegado = chaveLegada ? formatarDataAplicacao_(new Date(criadoEm), "dd/MM/yyyy") : "";
+  const eventos = aba.getRange(2, 3, aba.getLastRow() - 1, 4).getValues();
   for (let i = eventos.length - 1; i >= 0; i--) {
-    const [tipo, chaveEvento, payload] = eventos[i];
-    if (chaveEvento !== chave) continue;
+    const [dia, tipo, chaveEvento, payload] = eventos[i];
+    const legado = Boolean(chaveLegada && chaveEvento === chaveLegada &&
+      dataHoraVendaHoje_(dia).substring(0, 10) === diaLegado);
+    if (chaveEvento !== chave && !legado) continue;
     if (tipo === "ESTORNO") return null;
-    if (tipo === "PAGAMENTO") return JSON.parse(payload);
+    if (tipo === "PAGAMENTO") {
+      const registro = JSON.parse(payload);
+      if (!legado || Number(registro.timestamp) >= criadoEm) return registro;
+    }
   }
   return null;
 }
 
-function vendaPagamentoConfirmada_(chave) {
-  return vendaHojeContemChave_(obterSpreadsheetAplicacao_().getSheetByName("Vendas_hoje"), chave);
+function vendaPagamentoConfirmada_(registro) {
+  return vendaHojeContemChave_(
+    obterSpreadsheetAplicacao_().getSheetByName("Vendas_hoje"),
+    registro.chavePedido,
+    String(registro.dataExibicao).substring(0, 10)
+  );
 }
 
 function consultarPagamentoProducao(pedidoJSON) {
@@ -90,8 +98,11 @@ function consultarPagamentoProducao(pedidoJSON) {
     const ativos = carregarFilaPdvAtivos_();
     const pedido = ativos[buscarPedidoPagamento_(ativos, recebido)];
     const registro = pagamentoRegistradoProducao_(recebido);
-    if (registro && (!pedido || pedido.timestamp) && vendaPagamentoConfirmada_(registro.chavePedido)) {
-      return { estado: "confirmado", pedido: pedido || Object.assign({ produzido: true }, registro) };
+    if (registro && (!pedido || pedido.timestamp) && vendaPagamentoConfirmada_(registro)) {
+      return {
+        estado: "confirmado",
+        pedido: Object.assign({}, pedido || Object.assign({ produzido: true }, registro), { idHistorico: registro.chavePedido })
+      };
     }
     if (pedido && !pedido.timestamp) return { estado: registro ? "retomar" : "pendente" };
     return { estado: "indeterminado" };
@@ -104,8 +115,8 @@ function persistirPagamentoProducao_(recebido, pedido) {
   const lock = LockService.getUserLock();
   lock.waitLock(10000);
   try {
+    const anterior = pagamentoRegistradoProducao_(pedido);
     if (!pedido.timestamp) {
-      const anterior = pagamentoRegistradoProducao_(pedido);
       if (anterior) {
         pedido.formaPagamento = anterior.formaPagamento;
         pedido.pagamentosMistos = anterior.pagamentosMistos;
@@ -118,7 +129,9 @@ function persistirPagamentoProducao_(recebido, pedido) {
         pedido.dataExibicao = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd/MM/yyyy HH:mm");
       }
     }
-    registrarVendaHojePedidoSemLock_(pedido);
+    const registro = registrarVendaHojePedidoSemLock_(pedido, anterior && anterior.chavePedido);
+    if (registro.chavePedido !== chavePedidoVendaHoje_(pedido)) pedido.idHistorico = registro.chavePedido;
+    else delete pedido.idHistorico;
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
@@ -230,8 +243,8 @@ function finalizarPagamentoProducao(pedidoJSON) {
     const indice = buscarPedidoPagamento_(ativos, recebido);
     if (indice === -1) {
       const registro = pedidoTemIdentidadePagamento_(recebido) && pagamentoRegistradoProducao_(recebido);
-      if (registro && vendaPagamentoConfirmada_(registro.chavePedido)) {
-        return Object.assign({ produzido: true }, registro);
+      if (registro && vendaPagamentoConfirmada_(registro)) {
+        return Object.assign({ produzido: true, idHistorico: registro.chavePedido }, registro);
       }
       throw erroApi_("ORDER_NOT_FOUND", "O pedido não foi encontrado. Atualize o Caixa antes de tentar novamente.");
     }
