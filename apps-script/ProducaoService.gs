@@ -101,7 +101,7 @@ function consultarPagamentoProducao(pedidoJSON) {
     if (registro && (!pedido || pedido.timestamp) && vendaPagamentoConfirmada_(registro)) {
       return {
         estado: "confirmado",
-        pedido: Object.assign(pedido || { produzido: true }, registro, { idHistorico: registro.chavePedido })
+        pedido: Object.assign({}, pedido || Object.assign({ produzido: true }, registro), { idHistorico: registro.chavePedido })
       };
     }
     if (pedido && !pedido.timestamp) return { estado: registro ? "retomar" : "pendente" };

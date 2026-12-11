@@ -1388,3 +1388,19 @@ test("pedido legado retoma a baixa comprovadamente iniciada no mesmo expediente"
   assert.equal(spreadsheet.getSheetByName("Vendas_hoje").get(2, 2), "#1@ON001");
   assert.equal(context.consultarPagamentoProducao(recebido).estado, "confirmado");
 });
+
+test("conferência de pagamento confirmado conserva o preparo do pedido ativo", () => {
+  const { context } = createContext();
+  const itens = [
+    { nome: "Bauru", tipo: "tapioca", quantidade: 1, preco: 14, pronto: true, ing: "Queijo", adicionais: ["Milho"], personalizacoes: ["Sem tomate"] },
+    { nome: "Frango", tipo: "tapioca", quantidade: 1, preco: 14, pronto: false }
+  ];
+  const pedido = { numero: 7, idOperacional: "pedido-teste", timestampCriacao: Date.now() - 1000, produzido: false, total: 28, itens };
+  const recebido = JSON.stringify({ ...pedido, formaPagamento: "PIX" });
+  context.substituirFilaPdvAtivos_([pedido]);
+  context.finalizarPagamentoProducao(recebido);
+  const resultado = context.consultarPagamentoProducao(recebido);
+  assert.equal(resultado.estado, "confirmado");
+  assert.equal(resultado.pedido.produzido, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(resultado.pedido.itens)), itens);
+});
